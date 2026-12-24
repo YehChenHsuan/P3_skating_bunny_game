@@ -22,6 +22,7 @@ class ESLBunnyGame {
     this.reviewedWords = [];
     this.audioRetryTimer = null; // 答錯重播計時器，碰撞時需取消以防重疊
     this.wordAudioDelayTimer = null; // 音效→語音延遲計時器
+    this.nextRoundTimer = null; // 換題計時器（等單字語音播完）
 
     this.currentQuestion = null;
     this.canCollide = false;
@@ -174,6 +175,7 @@ class ESLBunnyGame {
     this.round = 0;
     this.reviewedWords = [];
     // 清除殘留的音訊計時器，防止跨局語音重疊
+    if (this.nextRoundTimer) { clearTimeout(this.nextRoundTimer); this.nextRoundTimer = null; }
     if (this.audioRetryTimer) { clearTimeout(this.audioRetryTimer); this.audioRetryTimer = null; }
     if (this.wordAudioDelayTimer) { clearTimeout(this.wordAudioDelayTimer); this.wordAudioDelayTimer = null; }
     this.sound.stopAllVoice();
@@ -187,6 +189,28 @@ class ESLBunnyGame {
       btn.classList.toggle("active", btn.dataset.mode === mode);
     });
     this.startNewGame();
+  }
+
+  /**
+   * 答對後換題：至少等 minMs，並等單字語音（含中文）播完，最多等 8 秒
+   */
+  scheduleNextRound(minMs) {
+    clearTimeout(this.nextRoundTimer);
+    const start = performance.now();
+    let idle = 0;
+    const check = () => {
+      const waited = performance.now() - start;
+      const talking = !this.sound.isMuted &&
+        (this.wordAudioDelayTimer || this.sound._zhDelayTimer || this.sound.isVoicePlaying());
+      idle = talking ? 0 : idle + 1;
+      if (waited < 8000 && (waited < minMs || idle < 2)) {
+        this.nextRoundTimer = setTimeout(check, 100);
+        return;
+      }
+      this.nextRoundTimer = null;
+      this.nextRound();
+    };
+    this.nextRoundTimer = setTimeout(check, minMs - 100);
   }
 
   nextRound() {
@@ -519,9 +543,7 @@ class ESLBunnyGame {
           this.canCollide = false;
           this.bunny.jump();
           this.showFeedbackToast(`🌟 All [ ${q.targetLetter} ] Collected! +${earned}`, "correct");
-          setTimeout(() => {
-            this.nextRound();
-          }, 1800);
+          this.scheduleNextRound(1800);
         } else {
           // 還有未收集的正確胡蘿蔔，保持 canCollide = true 允許連續流暢收集！
           this.showFeedbackToast(`🥕 Got "${item.word}"! (${q.remainingWords.length} left)`, "correct");
@@ -567,14 +589,13 @@ class ESLBunnyGame {
 
       this.showFeedbackToast(`🎉 Excellent! +${earnedScore}`, "correct");
 
-      setTimeout(() => {
-        this.nextRound();
-      }, 1600);
+      this.scheduleNextRound(1600);
       return true; // 允許移除正確卡片
     } else {
       this.combo = 0;
       this.sound.playWrong();
       this.showFeedbackToast("Oops, try again!", "wrong");
+      this.updateHUD();
 
       this.bunny.vel.x = -this.bunny.vel.x * 1.5;
       this.bunny.vel.z = -this.bunny.vel.z * 1.5;

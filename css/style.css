@@ -464,11 +464,16 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 20px;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.3s ease, visibility 0.3s;
 }
 
 .modal-overlay.hidden {
   opacity: 0;
+  visibility: hidden; /* 關閉後裡面的按鈕也不能被點到 */
+  pointer-events: none;
+}
+
+.modal-overlay.hidden .hud-interactive {
   pointer-events: none;
 }
 
